@@ -81,6 +81,13 @@ export interface Collaborator {
   role: "viewer" | "editor";
 }
 
+/** A repl's environment variable (Secrets panel). Only editors and owners can list them. */
+export interface Secret {
+  key: string;
+  value: string;
+  updated_at: string;
+}
+
 export interface PortsResponse {
   ports: number[];
   preview_base: string;

@@ -8,6 +8,7 @@ Listens on 0.0.0.0:8008 and exposes:
   WS  /shell   -> a fresh `bash -l` PTY per connection
   WS  /lsp/{server} -> a language server over JSON-RPC (see lsp_bridge.py)
   WS  /pkg     -> the Packages panel: list, search, add, remove (packager.py)
+  PUT /secrets -> the backend sets the repl's secrets (env for new processes)
   GET/WS /vnc/{path} -> noVNC + websockify (listening on 127.0.0.1:6080 only)
 
 Every request must carry `X-Agent-Token: $REPL_AGENT_TOKEN`. The backend
@@ -80,6 +81,12 @@ SYNC_CMD = " ".join(shlex.quote(a) for a in PACKAGER + ["sync"])
 # viewers watching their output) never see it.
 AGENT_TOKEN = os.environ.pop("REPL_AGENT_TOKEN", "")
 VNC_UPSTREAM = "127.0.0.1:6080"
+
+# The repl's secrets (Secrets panel), pushed by the backend on every start and
+# change. Memory only: never written to the repl's files. None until the first
+# push, so Run can say when they are missing.
+SECRETS = None
+SECRET_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 
 total_clients = 0
 # Connections by role. The backend's idle reaper only counts editors, so an
@@ -156,6 +163,8 @@ def child_env(port=None):
         "PYTHONUNBUFFERED": "1",
         "SDL_AUDIODRIVER": env.get("SDL_AUDIODRIVER", "dummy"),  # no sound card
     })
+    # Last, so a secret can override any default above (PORT, say).
+    env.update(SECRETS or {})
     return env
 
 
@@ -394,6 +403,8 @@ class RunManager:
             self.command = cmd
             self.exit_code = None
             self.output(f"\r\n{DIM}❯ {cmd}{RESET}\r\n")
+            if SECRETS is None:
+                self.output("\x1b[2;33mSecrets weren't loaded; stop and start the repl to load them.\x1b[0m\r\n")
             proc = PtyProcess(["bash", "-lc", f"{SYNC_CMD}\n{cmd}"], child_env(port),
                               lambda t, g=gen: self._out_if_current(g, t),
                               self.rows, self.cols)
@@ -522,6 +533,30 @@ def listening_ports():
 
 async def ports(request):
     return web.json_response({"ports": listening_ports()})
+
+
+async def put_secrets(request):
+    """The backend replaces the secret set; the next Run, shell, language
+    server or package operation gets it. Write-only: nothing reads values back
+    out of the agent. nginx never routes here, and it sets X-Repl-Role on
+    everything it does route, so a request carrying that header is refused."""
+    global SECRETS
+    if "X-Repl-Role" in request.headers:
+        return web.Response(status=403, text="forbidden\n")
+    try:
+        body = await request.json()
+        env = body.get("env") if isinstance(body, dict) else None
+        if not isinstance(env, dict):
+            raise ValueError("env must be an object")
+        for k, v in env.items():
+            if not isinstance(k, str) or not SECRET_KEY_RE.match(k):
+                raise ValueError(f"bad secret name {k!r}")
+            if not isinstance(v, str) or "\0" in v:
+                raise ValueError(f"bad value for {k}")
+    except ValueError as e:  # json.JSONDecodeError is a ValueError
+        return web.Response(status=400, text=f"{e}\n")
+    SECRETS = dict(env)
+    return web.json_response({"ok": True, "count": len(SECRETS)})
 
 
 async def run_ws(request):
@@ -817,12 +852,14 @@ async def _vnc_ws(request, rest):
 
 def main():
     signal.signal(signal.SIGPIPE, signal.SIG_IGN)
-    app = web.Application(middlewares=[require_token])
+    # client_max_size: room for a full secret set (the backend caps it at 512 KB).
+    app = web.Application(middlewares=[require_token], client_max_size=4 * 1024 * 1024)
     app.router.add_get("/health", health)
     app.router.add_get("/ports", ports)
     app.router.add_get("/run", run_ws)
     app.router.add_get("/shell", shell_ws)
     app.router.add_get("/pkg", pkg_ws)
+    app.router.add_put("/secrets", put_secrets)
     app.router.add_route("*", "/vnc/{rest:.*}", vnc_proxy)
     app.router.add_get("/lsp/{server}", lsp_bridge.make_handler(
         lambda: child_env(read_replit().get("port")),

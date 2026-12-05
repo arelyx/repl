@@ -9,6 +9,7 @@ import {
   GitBranch,
   GitFork,
   Globe,
+  KeyRound,
   Monitor,
   Package,
   PanelLeft,
@@ -31,6 +32,7 @@ import { TopBar } from "@/components/workspace/TopBar";
 import { FileTree } from "@/components/workspace/FileTree";
 import { GitPanel } from "@/components/workspace/GitPanel";
 import { PackagesPanel } from "@/components/workspace/PackagesPanel";
+import { SecretsPanel } from "@/components/workspace/SecretsPanel";
 import { EditorArea } from "@/components/workspace/EditorArea";
 import { ConsolePane } from "@/components/workspace/ConsolePane";
 import { ShellPane } from "@/components/workspace/ShellPane";
@@ -116,8 +118,8 @@ function ReplLoader({ id }: { id: string }) {
   return <Workspace />;
 }
 
-type SideView = "files" | "git" | "packages";
-type MobileView = "files" | "git" | "packages" | "code" | "tools";
+type SideView = "files" | "git" | "packages" | "secrets";
+type MobileView = SideView | "code" | "tools";
 
 const TOOLS: { id: ToolTab; label: string; short: string; icon: typeof Terminal }[] = [
   { id: "console", label: "Console", short: "Console", icon: Terminal },
@@ -311,6 +313,9 @@ function Workspace() {
       { id: "view:files", title: "Show files", group: "View", icon: Files, shortcut: ["mod", "shift", "E"], run: () => showSide("files") },
       { id: "view:git", title: "Show version control", group: "View", icon: GitBranch, shortcut: ["mod", "shift", "G"], keywords: ["commit", "history", "diff"], run: () => showSide("git") },
       { id: "view:packages", title: "Show packages", group: "View", icon: Package, keywords: ["install", "dependencies", "pip", "npm", "library", "packager"], run: () => showSide("packages") },
+      ...(editable
+        ? [{ id: "view:secrets", title: "Show secrets", group: "View", icon: KeyRound, keywords: ["env", "environment", "variables", "api key", "token"], run: () => showSide("secrets") }]
+        : []),
       ...(isMobile
         ? [{ id: "view:code", title: "Show code", group: "View", icon: Files, run: () => setMobileView("code") }]
         : [
@@ -389,6 +394,11 @@ function Workspace() {
           <PackagesPanel active />
         </div>
       )}
+      {view === "secrets" && editable && (
+        <div className="min-h-0 flex-1">
+          <SecretsPanel active />
+        </div>
+      )}
     </div>
   );
 
@@ -415,8 +425,8 @@ function Workspace() {
 
       {isMobile ? (
         <div className="relative min-h-0 flex-1">
-          <div className={cn("absolute inset-0", mobileView !== "files" && mobileView !== "git" && mobileView !== "packages" && "hidden")}>
-            {sidebar(mobileView === "git" || mobileView === "packages" ? mobileView : "files")}
+          <div className={cn("absolute inset-0", !isSideView(mobileView) && "hidden")}>
+            {sidebar(isSideView(mobileView) ? mobileView : "files")}
           </div>
           <div className={cn("absolute inset-0", mobileView !== "code" && "hidden")}>
             <EditorArea />
@@ -427,6 +437,7 @@ function Workspace() {
         <div className="flex min-h-0 flex-1">
           <ActivityBar
             sideView={sideOpen ? sideView : null}
+            showSecrets={editable}
             toolsOpen={toolsOpen}
             onSide={(v) => showSide(v)}
             onTools={() => showTool("toggle")}
@@ -477,6 +488,9 @@ function Workspace() {
               })),
               { key: "git", label: "Git", active: mobileView === "git", go: () => setMobileView("git") },
               { key: "packages", label: "Packages", active: mobileView === "packages", go: () => setMobileView("packages") },
+              ...(editable
+                ? [{ key: "secrets", label: "Secrets", active: mobileView === "secrets", go: () => setMobileView("secrets") }]
+                : []),
             ] as const
           ).map((v) => (
             <button
@@ -501,16 +515,20 @@ function Workspace() {
   );
 }
 
+const isSideView = (v: MobileView): v is SideView => v !== "code" && v !== "tools";
+
 const paneCls = "mt-0 min-h-0 flex-1 data-[state=inactive]:hidden";
 const sepCls = "w-px bg-border outline-none transition-colors hover:bg-caret/60 data-[separator=active]:bg-caret focus-visible:bg-caret";
 
 function ActivityBar({
   sideView,
+  showSecrets,
   toolsOpen,
   onSide,
   onTools,
 }: {
   sideView: SideView | null;
+  showSecrets: boolean;
   toolsOpen: boolean;
   onSide: (v: SideView) => void;
   onTools: () => void;
@@ -547,6 +565,7 @@ function ActivityBar({
       {item({ label: "Files", keys: ["mod", "shift", "E"], icon: Files, active: sideView === "files", onClick: () => onSide("files") })}
       {item({ label: "Version control", keys: ["mod", "shift", "G"], icon: GitBranch, active: sideView === "git", onClick: () => onSide("git") })}
       {item({ label: "Packages", icon: Package, active: sideView === "packages", onClick: () => onSide("packages") })}
+      {showSecrets && item({ label: "Secrets", icon: KeyRound, active: sideView === "secrets", onClick: () => onSide("secrets") })}
       <div className="mt-auto" />
       {item({ label: "Tools pane", keys: ["mod", "J"], icon: PanelRight, active: toolsOpen, onClick: onTools })}
       {item({ label: "Command palette", keys: ["mod", "K"], icon: Command, onClick: () => show("commands") })}

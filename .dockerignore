@@ -1,0 +1,8 @@
+# The nginx image runs npm ci itself; a host node_modules (other platform,
+# other lockfile) copied over it breaks the build.
+**/node_modules
+frontend/dist
+data/
+.claude/
+.git/
+**/__pycache__

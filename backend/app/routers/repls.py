@@ -4,15 +4,17 @@ import subprocess
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.database import get_db
-from app.models import Repl, ReplCollaborator, User
-from app.schemas import ForkIn, ReplCreate, ReplUpdate
+from app.models import Repl, ReplCollaborator, ReplSecret, User
+from app.schemas import ForkIn, ReplCreate, ReplUpdate, SecretIn
 from app.security import get_current_user, get_optional_user
 from app.services import fsops, gitops, runtime
+from app.services import secrets as secrets_svc
 from app.services.repls import (
     TEMPLATES_DIR,
     author_of,
@@ -208,10 +210,13 @@ async def fork_repl(
 
 
 @router.post("/repls/{repl_id}/start")
-async def start_repl(ctx=Depends(require_role("editor"))):
+async def start_repl(ctx=Depends(require_role("editor")), db: AsyncSession = Depends(get_db)):
     repl, _, user = ctx
     # Past MAX_RUNNING_PER_USER this stops the user's least recently active repls.
     stopped = await runtime.start(repl.id, user.id if user else None)
+    # The agent holds secrets in memory only, so a new container needs them
+    # again; pushed before returning, so the first Run already has them.
+    await secrets_svc.push(db, repl.id, check_running=False)
     return {"status": "running", "stopped": stopped}
 
 
@@ -232,6 +237,62 @@ async def repl_status(ctx=Depends(require_role("viewer"))):
 async def repl_ports(ctx=Depends(require_role("viewer"))):
     repl, _, _ = ctx
     return await runtime.ports(repl.id)
+
+
+# ---- secrets ----
+# Editor+ only, like the shell: anyone who can run code can read the
+# environment anyway, and viewers (including anyone on a public repl) must
+# never see values. Forks start without secrets.
+
+
+@router.get("/repls/{repl_id}/secrets")
+async def list_secrets(ctx=Depends(require_role("editor")), db: AsyncSession = Depends(get_db)):
+    repl, _, _ = ctx
+    return [secrets_svc.secret_out(s) for s in await secrets_svc.list_secrets(db, repl.id)]
+
+
+@router.put("/repls/{repl_id}/secrets/{key}")
+async def put_secret(
+    key: str,
+    body: SecretIn,
+    ctx=Depends(require_role("editor")),
+    db: AsyncSession = Depends(get_db),
+):
+    repl, _, _ = ctx
+    secrets_svc.check_key(key)
+    secrets_svc.check_value(body.value)
+    await secrets_svc.check_total(db, repl.id, key, body.value)
+    existing = await db.get(ReplSecret, (repl.id, key))
+    if existing is not None:
+        existing.value = body.value
+    else:
+        if await secrets_svc.count(db, repl.id) >= secrets_svc.MAX_SECRETS:
+            raise HTTPException(status_code=400, detail=f"A repl can have at most {secrets_svc.MAX_SECRETS} secrets")
+        db.add(ReplSecret(repl_id=repl.id, key=key, value=body.value))
+    try:
+        await db.commit()
+    except IntegrityError:  # a concurrent PUT created the same key first
+        await db.rollback()
+        existing = await db.get(ReplSecret, (repl.id, key))
+        if existing is None:
+            raise HTTPException(status_code=409, detail="Secret changed concurrently; try again")
+        existing.value = body.value
+        await db.commit()
+    secret = await db.get(ReplSecret, (repl.id, key), populate_existing=True)
+    live = await secrets_svc.push(db, repl.id)
+    return {**secrets_svc.secret_out(secret), "live": live}
+
+
+@router.delete("/repls/{repl_id}/secrets/{key}", status_code=204)
+async def delete_secret(key: str, ctx=Depends(require_role("editor")), db: AsyncSession = Depends(get_db)):
+    repl, _, _ = ctx
+    existing = await db.get(ReplSecret, (repl.id, key))
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Secret not found")
+    await db.delete(existing)
+    await db.commit()
+    await secrets_svc.push(db, repl.id)
+    return Response(status_code=204)
 
 
 # ---- sharing ----
