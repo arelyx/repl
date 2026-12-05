@@ -17,13 +17,19 @@ PLAIN_COOKIE_NAME = "access_token"
 _DUMMY_HASH = bcrypt.hashpw(b"repl-dummy-password", bcrypt.gensalt()).decode()
 
 
+def _pw_bytes(password: str) -> bytes:
+    # bcrypt reads at most 72 bytes. bcrypt<5 truncated silently; 5.x raises
+    # instead, so truncate here to keep existing long-password hashes valid.
+    return password.encode()[:72]
+
+
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(_pw_bytes(password), bcrypt.gensalt()).decode()
 
 
 def verify_password(password: str, hashed: str | None) -> bool:
     try:
-        ok = bcrypt.checkpw(password.encode(), (hashed or _DUMMY_HASH).encode())
+        ok = bcrypt.checkpw(_pw_bytes(password), (hashed or _DUMMY_HASH).encode())
     except ValueError:
         return False
     return ok and hashed is not None

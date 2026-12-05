@@ -8,9 +8,15 @@ const BACKEND = "http://localhost:8380";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
+      // y-monaco imports monaco-editor/esm/vs/..., which monaco-editor>=0.56's
+      // exports map no longer allows. Point it at the same files on disk.
+      {
+        find: /^monaco-editor\/esm\/vs\/(.*)$/,
+        replacement: path.resolve(import.meta.dirname, "node_modules/monaco-editor/esm/vs/$1"),
+      },
+    ],
   },
   build: {
     outDir: "dist",
