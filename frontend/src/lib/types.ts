@@ -57,6 +57,24 @@ export interface FileContent {
   encoding: "utf-8" | "base64";
 }
 
+/** One match from GET /repls/{id}/search. Columns are 1-based UTF-16 code units, as Monaco counts. */
+export interface SearchMatch {
+  path: string;
+  line: number;
+  col: number;
+  /** The line, cut to 300 characters around the match and without leading indentation. */
+  text: string;
+  /** Where the match sits in `text` (0-based) and how long it is. */
+  match_start: number;
+  match_len: number;
+}
+
+export interface SearchResult {
+  matches: SearchMatch[];
+  /** "limit": stopped at 500 matches; "time": ran out of the time budget. */
+  truncated: "limit" | "time" | null;
+}
+
 export interface GitChange {
   path: string;
   status: string;

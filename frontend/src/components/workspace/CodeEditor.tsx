@@ -14,6 +14,7 @@ import { useAuthStore } from "@/stores/auth";
 import { cn } from "@/lib/utils";
 import { isMarkdown, useEditorPrefs } from "@/stores/editorPrefs";
 import { useEditorStatus, type EditorPhase as Phase, type SaveState } from "@/stores/editorStatus";
+import { useWorkspace } from "@/stores/workspace";
 
 const MarkdownPreview = lazy(() => import("@/components/workspace/MarkdownPreview"));
 
@@ -41,6 +42,7 @@ export function CodeEditor({ replId, path, readOnly }: { replId: string; path: s
   const renderWhitespace = useEditorPrefs((s) => s.renderWhitespace);
   const preview = useEditorPrefs((s) => s.mdPreview) && isMarkdown(path);
   const [mdText, setMdText] = useState("");
+  const reveal = useWorkspace((s) => (s.reveal?.path === path ? s.reveal : null));
 
   // Report to the status bar (phase, save state, peers, cursor) while this file is active.
   useEffect(() => {
@@ -229,6 +231,20 @@ export function CodeEditor({ replId, path, readOnly }: { replId: string; path: s
     if (!model || (phase === "collab" && !bindingRef.current)) return;
     model.detectIndentation(true, tabSize);
   }, [mounted, phase, tabSize]);
+
+  // Jump to a search result once the model holds the real text.
+  useEffect(() => {
+    if (!reveal || !mounted || (phase !== "collab" && phase !== "rest")) return;
+    const ed = editorRef.current;
+    const model = ed?.getModel();
+    if (!ed || !model || (phase === "collab" && !bindingRef.current)) return;
+    const line = Math.min(reveal.line, model.getLineCount());
+    const range = { startLineNumber: line, startColumn: reveal.col, endLineNumber: line, endColumn: reveal.col + reveal.len };
+    ed.setSelection(range);
+    ed.revealRangeInCenterIfOutsideViewport(range);
+    ed.focus();
+    useWorkspace.getState().clearReveal(reveal.nonce);
+  }, [reveal, mounted, phase]);
 
   // Markdown preview: follow the model's text (collab or REST), lightly debounced.
   useEffect(() => {

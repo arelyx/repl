@@ -25,6 +25,11 @@ async function buildError(response: Response): Promise<ApiError> {
 
 /** Cookie-authenticated fetch wrapper. The auth cookie is httpOnly; JS never sees a token. */
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await requestWithHeaders<T>(path, init)).data;
+}
+
+/** Like request(), but also returns the response headers. */
+export async function requestWithHeaders<T>(path: string, init: RequestInit = {}): Promise<{ data: T; headers: Headers }> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -35,9 +40,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     credentials: "include",
   });
   if (!response.ok) throw await buildError(response);
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204) return { data: undefined as T, headers: response.headers };
   const text = await response.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  return { data: (text ? JSON.parse(text) : undefined) as T, headers: response.headers };
 }
 
 export const api = {

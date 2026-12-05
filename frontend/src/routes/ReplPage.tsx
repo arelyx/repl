@@ -17,6 +17,7 @@ import {
   Pencil,
   Play,
   Power,
+  Search,
   Settings2,
   Share2,
   Square,
@@ -34,6 +35,7 @@ import { FileTree } from "@/components/workspace/FileTree";
 import { GitPanel } from "@/components/workspace/GitPanel";
 import { PackagesPanel } from "@/components/workspace/PackagesPanel";
 import { SecretsPanel } from "@/components/workspace/SecretsPanel";
+import { SearchPanel } from "@/components/workspace/SearchPanel";
 import { EditorArea } from "@/components/workspace/EditorArea";
 import { ConsolePane } from "@/components/workspace/ConsolePane";
 import { ShellPane } from "@/components/workspace/ShellPane";
@@ -119,7 +121,7 @@ function ReplLoader({ id }: { id: string }) {
   return <Workspace />;
 }
 
-type SideView = "files" | "git" | "packages" | "secrets";
+type SideView = "files" | "search" | "git" | "packages" | "secrets";
 type MobileView = SideView | "code" | "tools";
 
 const TOOLS: { id: ToolTab; label: string; short: string; icon: typeof Terminal }[] = [
@@ -144,6 +146,7 @@ function Workspace() {
   const [shareOpen, setShareOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [runConfigOpen, setRunConfigOpen] = useState(false);
+  const [searchFocus, setSearchFocus] = useState(0);
   const [displayVisited, setDisplayVisited] = useState(toolTab === "display");
   const sideRef = usePanelRef();
   const toolsRef = usePanelRef();
@@ -279,6 +282,16 @@ function Workspace() {
     [isMobile, sideOpen, sideView, sideRef],
   );
 
+  const openSearch = useCallback(() => {
+    setSearchFocus((n) => n + 1);
+    if (isMobile) {
+      setMobileView("search");
+      return;
+    }
+    setSideView("search");
+    sideRef.current?.expand();
+  }, [isMobile, sideRef]);
+
   const showTool = useCallback(
     (t: ToolTab | "toggle") => {
       if (t === "toggle") {
@@ -311,6 +324,7 @@ function Workspace() {
       else if (k === "j" && !e.shiftKey) showTool("toggle");
       else if (k === "e" && e.shiftKey) showSide("files");
       else if (k === "g" && e.shiftKey) showSide("git");
+      else if (k === "f" && e.shiftKey) openSearch();
       else handled = false;
       if (handled) {
         e.preventDefault();
@@ -319,7 +333,7 @@ function Workspace() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ctl, showSide, showTool]);
+  }, [ctl, showSide, showTool, openSearch]);
 
   useCommands(
     "workspace",
@@ -341,6 +355,7 @@ function Workspace() {
         ? [{ id: "run:configure", title: "Configure run command…", group: "Run", icon: Settings2, keywords: [".replit", "run command", "entrypoint"], run: () => setRunConfigOpen(true) }]
         : []),
       { id: "view:files", title: "Show files", group: "View", icon: Files, shortcut: ["mod", "shift", "E"], run: () => showSide("files") },
+      { id: "view:search", title: "Search in files", group: "View", icon: Search, shortcut: ["mod", "shift", "F"], keywords: ["find", "grep", "text", "regex"], run: openSearch },
       { id: "view:git", title: "Show version control", group: "View", icon: GitBranch, shortcut: ["mod", "shift", "G"], keywords: ["commit", "history", "diff"], run: () => showSide("git") },
       { id: "view:packages", title: "Show packages", group: "View", icon: Package, keywords: ["install", "dependencies", "pip", "npm", "library", "packager"], run: () => showSide("packages") },
       ...(editable
@@ -369,7 +384,7 @@ function Workspace() {
         },
       },
     ],
-    [ctl.running, ctl.disabled, ctl.run, ctl.fork, container, editable, isMobile, showSide, showTool, repl.id, repl.role, startContainer],
+    [ctl.running, ctl.disabled, ctl.run, ctl.fork, container, editable, isMobile, showSide, showTool, openSearch, repl.id, repl.role, startContainer],
   );
 
   const tools = (
@@ -413,6 +428,10 @@ function Workspace() {
     <div className="flex h-full flex-col bg-sidebar">
       <div className={cn("min-h-0 flex-1", view !== "files" && "hidden")}>
         <FileTree />
+      </div>
+      {/* Kept mounted like the file tree so the query and results survive switching panels. */}
+      <div className={cn("min-h-0 flex-1", view !== "search" && "hidden")}>
+        <SearchPanel active={view === "search"} focusKey={searchFocus} />
       </div>
       {view === "git" && (
         <div className="min-h-0 flex-1">
@@ -477,7 +496,10 @@ function Workspace() {
             sideView={sideOpen ? sideView : null}
             showSecrets={editable}
             toolsOpen={toolsOpen}
-            onSide={(v) => showSide(v)}
+            onSide={(v) => {
+              if (v === "search") setSearchFocus((n) => n + 1);
+              showSide(v);
+            }}
             onTools={() => showTool("toggle")}
           />
           <Group orientation="horizontal" className="min-h-0 flex-1">
@@ -524,6 +546,7 @@ function Workspace() {
                 active: mobileView === "tools" && toolTab === t.id,
                 go: () => showTool(t.id),
               })),
+              { key: "search", label: "Search", active: mobileView === "search", go: openSearch },
               { key: "git", label: "Git", active: mobileView === "git", go: () => setMobileView("git") },
               { key: "packages", label: "Packages", active: mobileView === "packages", go: () => setMobileView("packages") },
               ...(editable
@@ -601,6 +624,7 @@ function ActivityBar({
   return (
     <nav aria-label="Activity bar" className="flex w-10 shrink-0 flex-col border-r bg-card">
       {item({ label: "Files", keys: ["mod", "shift", "E"], icon: Files, active: sideView === "files", onClick: () => onSide("files") })}
+      {item({ label: "Search", keys: ["mod", "shift", "F"], icon: Search, active: sideView === "search", onClick: () => onSide("search") })}
       {item({ label: "Version control", keys: ["mod", "shift", "G"], icon: GitBranch, active: sideView === "git", onClick: () => onSide("git") })}
       {item({ label: "Packages", icon: Package, active: sideView === "packages", onClick: () => onSide("packages") })}
       {showSecrets && item({ label: "Secrets", icon: KeyRound, active: sideView === "secrets", onClick: () => onSide("secrets") })}

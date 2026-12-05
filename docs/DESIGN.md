@@ -428,6 +428,18 @@ Create and fork return 403 past `MAX_REPLS_PER_USER`; fork returns 413 when the 
 - `DELETE /repls/{id}/files?path=` (editor+)
 - `POST /repls/{id}/files/upload` multipart `file`, `dir` (editor+)
 - `GET /repls/{id}/download` → zip, built in a temp file and streamed (413 past `MAX_ZIP_MB` uncompressed)
+- `GET /repls/{id}/search?q=&regex=0&case=0` → `[{path, line, col, text, match_start, match_len}]` (viewer+).
+  Searches on the host (`services/search.py`), so it works with the container stopped. `q` is 1–200
+  characters: a literal unless `regex=1`, case-insensitive unless `case=1`. One entry per match, in path
+  order, at most 500. `line` and `col` are 1-based and `col` counts UTF-16 code units, as Monaco does.
+  `text` is the line cut to 300 characters around the match without its leading indentation, and
+  `match_start`/`match_len` locate the match in it. The walk never follows symlinks (`fwalk` without
+  following plus `O_NOFOLLOW` opens, like the zip) and skips `.git`, the root `.repl`, the file tree's
+  pruned folders (`node_modules`, `target`, `dist`, …), non-regular files, files over 1 MB and files
+  with a NUL byte in their first 8 KB. Regexes use the `regex` module with a matcher timeout, so a
+  catastrophic pattern only uses up the 3 s budget. When results stop early the response carries
+  `X-Search-Truncated: limit` (500 matches) or `time` (budget spent). 400 for an invalid regex.
+  At most 4 searches run at once per backend process.
 
 File reads return 413 past `MAX_FILE_READ_MB`; uploads return 413 past `MAX_UPLOAD_MB` or when the repl
 would exceed `REPL_DISK_QUOTA_MB`. Diff and show output is truncated past `MAX_GIT_OUTPUT_MB`. Commits are
@@ -546,6 +558,10 @@ Editor extras:
   (`lib/replitConfig.ts`), so other keys and comments survive. With no `run`,
   the popover shows the agent's fallback (the first of `main.py`, `index.js`,
   … that exists; the list mirrors `FALLBACKS` in `runner/agent/agent.py`).
+- **Search** (sidebar, Ctrl/⌘ Shift F): queries `GET /repls/{id}/search` as
+  you type (300 ms debounce), with match-case and regex toggles, and groups
+  results by file. A result opens the file and selects the match once the
+  editor has its text (`openFileAt` / `reveal` in `stores/workspace.ts`).
 
 ### Link previews
 

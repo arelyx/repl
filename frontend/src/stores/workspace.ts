@@ -5,6 +5,16 @@ import type { FileNode, Repl } from "@/lib/types";
 export type ToolTab = "console" | "shell" | "webview" | "display";
 export type ContainerState = "unknown" | "starting" | "running" | "stopped" | "missing" | "error";
 
+/** A spot to scroll to and select once the file's editor has its text. */
+export interface RevealTarget {
+  path: string;
+  line: number;
+  col: number;
+  len: number;
+  /** Distinguishes repeated clicks on the same result. */
+  nonce: number;
+}
+
 export interface RunStatus {
   running: boolean;
   exitCode: number | null;
@@ -27,6 +37,7 @@ interface WorkspaceState {
   toolTab: ToolTab;
   /** Bumped after commits/restores so file views reload from disk. */
   fsEpoch: number;
+  reveal: RevealTarget | null;
 
   reset: (repl: Repl) => void;
   setRepl: (repl: Repl) => void;
@@ -35,6 +46,9 @@ interface WorkspaceState {
   setRunConnection: (connected: boolean, send: ((msg: object) => boolean) | null) => void;
   loadFiles: () => Promise<void>;
   openFile: (path: string) => void;
+  /** Opens a file and selects `len` characters at line/col (1-based). */
+  openFileAt: (path: string, line: number, col: number, len?: number) => void;
+  clearReveal: (nonce: number) => void;
   closeFile: (path: string) => void;
   onPathRenamed: (from: string, to: string) => void;
   onPathDeleted: (path: string) => void;
@@ -57,6 +71,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   activePath: null,
   toolTab: "console",
   fsEpoch: 0,
+  reveal: null,
 
   reset: (repl) =>
     set({
@@ -72,6 +87,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       activePath: null,
       toolTab: repl.config?.gui ? "display" : "console",
       fsEpoch: 0,
+      reveal: null,
     }),
   setRepl: (repl) => set({ repl }),
   setContainer: (container, error = null) => set({ container, containerError: error }),
@@ -92,6 +108,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       openTabs: openTabs.includes(path) ? openTabs : [...openTabs, path],
       activePath: path,
     });
+  },
+  openFileAt: (path, line, col, len = 0) => {
+    get().openFile(path);
+    set((s) => ({ reveal: { path, line, col, len, nonce: (s.reveal?.nonce ?? 0) + 1 } }));
+  },
+  clearReveal: (nonce) => {
+    if (get().reveal?.nonce === nonce) set({ reveal: null });
   },
   closeFile: (path) => {
     const { openTabs, activePath } = get();
