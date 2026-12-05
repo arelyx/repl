@@ -55,7 +55,7 @@ export function useCommands(source: string, factory: () => PaletteCommand[], dep
   useEffect(() => () => usePalette.getState().unregister(source), [source]);
 }
 
-export const GROUP_ORDER = ["Run", "View", "Files", "File actions", "Repl", "Version control", "Go to", "Your repls", "Start a repl", "Account"];
+export const GROUP_ORDER = ["Run", "View", "Editor", "Files", "File actions", "Repl", "Version control", "Go to", "Your repls", "Start a repl", "Account"];
 
 export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 

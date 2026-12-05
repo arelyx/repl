@@ -11,6 +11,7 @@ import { pathToUri, useLspStore } from "@/lib/lsp";
 import { CODE_FONT, defineMonacoTheme, MONACO_THEME } from "@/lib/monacoTheme";
 import { replsApi } from "@/lib/repls";
 import { useAuthStore } from "@/stores/auth";
+import { useEditorPrefs } from "@/stores/editorPrefs";
 import { useEditorStatus, type EditorPhase as Phase, type SaveState } from "@/stores/editorStatus";
 
 const COLLAB_TIMEOUT_MS = 3000;
@@ -30,6 +31,11 @@ export function CodeEditor({ replId, path, readOnly }: { replId: string; path: s
   const [peers, setPeers] = useState(0);
   const [mounted, setMounted] = useState(false);
   const lsp = useLspStore((s) => s.manager);
+  const fontSize = useEditorPrefs((s) => s.fontSize);
+  const wordWrap = useEditorPrefs((s) => s.wordWrap);
+  const minimap = useEditorPrefs((s) => s.minimap);
+  const tabSize = useEditorPrefs((s) => s.tabSize);
+  const renderWhitespace = useEditorPrefs((s) => s.renderWhitespace);
 
   // Report to the status bar (phase, save state, peers, cursor) while this file is active.
   useEffect(() => {
@@ -209,6 +215,16 @@ export function CodeEditor({ replId, path, readOnly }: { replId: string; path: s
     if (phase === "collab") tryBind();
   }, [phase, tryBind]);
 
+  // Indentation follows the file (spaces vs tabs, indent width); the tab-size
+  // preference is the fallback and the display width of tab characters. Runs
+  // once the model holds the real text, and again when the preference changes.
+  useEffect(() => {
+    if (!mounted || (phase !== "collab" && phase !== "rest")) return;
+    const model = editorRef.current?.getModel();
+    if (!model || (phase === "collab" && !bindingRef.current)) return;
+    model.detectIndentation(true, tabSize);
+  }, [mounted, phase, tabSize]);
+
   // Language server: register the document once the model holds the real text
   // (after the Yjs binding or the REST load). Viewers never connect.
   useEffect(() => {
@@ -274,18 +290,19 @@ export function CodeEditor({ replId, path, readOnly }: { replId: string; path: s
         onChange={onChange}
         options={{
           readOnly: readOnly || phase === "connecting",
-          fontSize: 13,
-          lineHeight: 20,
+          fontSize,
+          lineHeight: Math.round(fontSize * 1.54),
           fontFamily: CODE_FONT,
           fontLigatures: false,
           renderLineHighlight: "all",
           lineNumbersMinChars: 3,
           stickyScroll: { enabled: true },
-          minimap: { enabled: false },
+          minimap: { enabled: minimap },
+          wordWrap: wordWrap ? "on" : "off",
           automaticLayout: true,
           scrollBeyondLastLine: false,
-          tabSize: 4,
-          renderWhitespace: "selection",
+          tabSize,
+          renderWhitespace,
           padding: { top: 8 },
           formatOnType: true,
           fixedOverflowWidgets: true,
