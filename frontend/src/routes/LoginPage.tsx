@@ -11,7 +11,8 @@ export function LoginPage() {
   const login = useAuthStore((s) => s.login);
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname || "/dashboard";
+  const state = location.state as { from?: { pathname: string }; then?: unknown } | null;
+  const from = state?.from?.pathname || "/dashboard";
   const [form, setForm] = useState({ login: "", password: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,7 +23,8 @@ export function LoginPage() {
     setError(null);
     try {
       await login(form.login.trim(), form.password);
-      navigate(from, { replace: true });
+      // `then` is handed to the page we return to, e.g. Explore's pending fork.
+      navigate(from, { replace: true, state: state?.then ?? null });
     } catch (err) {
       setError(errorMessage(err));
     } finally {

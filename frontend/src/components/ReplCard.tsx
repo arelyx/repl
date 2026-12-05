@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { GitFork, Globe, Lock, MoreHorizontal, Trash2 } from "lucide-react";
+import { GitFork, Globe, Loader2, Lock, MoreHorizontal, Play, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,6 +26,8 @@ export function ReplTable({
   showOwner,
   showRole = true,
   onFork,
+  onForkRun,
+  forkingId,
   onDelete,
   label,
 }: {
@@ -34,6 +36,10 @@ export function ReplTable({
   /** Show the viewer/editor chip; off on Explore, where every row is "viewer". */
   showRole?: boolean;
   onFork?: (repl: Repl) => void;
+  /** Fork, open the copy and press Run (Explore). Shown as a button on each row. */
+  onForkRun?: (repl: Repl) => void;
+  /** The repl a fork is in flight for; its buttons spin and the others wait. */
+  forkingId?: string | null;
   onDelete?: (repl: Repl) => void;
   label: string;
 }) {
@@ -60,8 +66,8 @@ export function ReplTable({
             <th scope="col" className={`${th} w-24 text-right sm:w-28`}>
               Updated
             </th>
-            {(onFork || onDelete) && (
-              <th scope="col" className={`${th} w-11`}>
+            {(onFork || onForkRun || onDelete) && (
+              <th scope="col" className={`${th} ${onForkRun ? "w-28 sm:w-40" : "w-11"}`}>
                 <span className="sr-only">Actions</span>
               </th>
             )}
@@ -107,27 +113,44 @@ export function ReplTable({
                 </span>
               </td>
               <td className="tabular px-3 text-right text-xs text-muted-foreground">{timeAgo(r.updated_at)}</td>
-              {(onFork || onDelete) && (
+              {(onFork || onForkRun || onDelete) && (
                 <td className="px-1.5">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon-xs" className="relative z-10 touch-target" aria-label={`Actions for ${r.name}`}>
-                        <MoreHorizontal />
+                  <div className="flex items-center justify-end gap-1">
+                    {onForkRun && (
+                      <Button
+                        size="xs"
+                        className="relative z-10 touch-target bg-ignition font-semibold text-ignition-ink hover:bg-ignition/90"
+                        disabled={!!forkingId}
+                        onClick={() => onForkRun(r)}
+                        aria-label={`Fork ${r.name} and run it`}
+                        title="Fork into your account and run it"
+                      >
+                        {forkingId === r.id ? <Loader2 className="animate-spin" /> : <Play className="fill-current" />}
+                        <span className="hidden sm:inline">Fork &amp; run</span>
                       </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {onFork && (
-                        <DropdownMenuItem onSelect={() => onFork(r)}>
-                          <GitFork /> Fork
-                        </DropdownMenuItem>
-                      )}
-                      {onDelete && (
-                        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(r)}>
-                          <Trash2 /> Delete
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                    )}
+                    {(onFork || onDelete) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon-xs" className="relative z-10 touch-target" aria-label={`Actions for ${r.name}`}>
+                            <MoreHorizontal />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {onFork && (
+                            <DropdownMenuItem disabled={!!forkingId} onSelect={() => onFork(r)}>
+                              <GitFork /> Fork
+                            </DropdownMenuItem>
+                          )}
+                          {onDelete && (
+                            <DropdownMenuItem variant="destructive" onSelect={() => onDelete(r)}>
+                              <Trash2 /> Delete
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
                 </td>
               )}
             </tr>

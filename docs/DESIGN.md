@@ -505,8 +505,15 @@ Routes:
 - `/login`, `/register`
 - `/dashboard`: "My repls" and "Shared with me" card grids, plus a **Create repl** dialog
   with a searchable template picker grouped by category.
-- `/explore`: public repls.
-- `/repl/:id`: the workspace.
+- `/explore`: public repls. Each row has **Fork & run**: `POST /repls/{id}/fork`,
+  then open the copy at `/repl/{newId}?run=1`. Logged out, it goes to `/login`
+  and comes back to Explore with the pending fork in router state (not the URL,
+  so a link can't fork into someone's account), then finishes it.
+- `/repl/:id`: the workspace. `?run=1` is read once and stripped from the URL
+  (`replace`); the workspace then presses Run through the same `useRunControl`
+  as the title bar once the container is running and the console socket has
+  reported its status. It skips the press if something is already running, and
+  gives up if the caller can't edit or the container fails to start.
 
 Workspace layout (resizable panels):
 ```
