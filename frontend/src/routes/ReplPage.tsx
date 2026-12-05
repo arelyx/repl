@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import {
   AlertTriangle,
@@ -180,6 +180,31 @@ function Workspace() {
     }),
     [baseCtl],
   );
+
+  // Fork & run (Explore) opens the new repl at ?run=1. Take it once, drop it
+  // from the URL so a reload or a shared link doesn't run again, and press
+  // Run (the same control as the title bar) once the console is connected.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoRun = useRef(searchParams.get("run") === "1");
+  useEffect(() => {
+    if (!searchParams.has("run")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("run");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const runConnected = useWorkspace((s) => s.runConnected);
+  const runStatus = useWorkspace((s) => s.runStatus);
+  useEffect(() => {
+    if (!autoRun.current) return;
+    if (!editable || container === "error") {
+      autoRun.current = false;
+      return;
+    }
+    if (container !== "running" || !runConnected || !runStatus || ctl.disabled) return;
+    autoRun.current = false;
+    if (!runStatus.running) ctl.run();
+  }, [container, runConnected, runStatus, ctl, editable]);
 
   // Start the container on open (editor+); viewers just observe its status.
   useEffect(() => {

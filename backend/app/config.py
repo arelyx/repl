@@ -77,6 +77,11 @@ class Settings(BaseSettings):
         return "https" if self.PUBLIC_SCHEME.strip().lower() == "https" else "http"
 
     @property
+    def public_base_url(self) -> str:
+        """The app's public origin, e.g. https://repl.example.com (link previews)."""
+        return f"{self.public_scheme}://{self.PUBLIC_HOST.strip().rstrip('/')}"
+
+    @property
     def cookie_secure(self) -> bool:
         if self.COOKIE_SECURE is None:
             return self.public_scheme == "https"
