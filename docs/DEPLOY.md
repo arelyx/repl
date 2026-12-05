@@ -123,3 +123,16 @@ cd ~/repl && git pull && docker compose up -d --build
 
 A new runner image affects repls started after it loads; running ones keep
 the old image until they stop (idle timeout 30 min, hard limit 12 h).
+
+A Postgres **major** version change (the `postgres:` tag in
+`docker-compose.yml`) needs a dump and restore rather than `up -d`:
+
+```sh
+cd ~/repl && git pull && deploy/pg-major-upgrade.sh && docker compose up -d --build
+```
+
+The script stops the app, dumps the database to `~/repl-backups/`, parks the
+old cluster at `/var/lib/postgresql/<old>/docker.pre-upgrade` in the volume,
+starts the new server, restores, and compares per-table row counts before
+starting the app again. To roll back, rename the parked directory back to
+`<old>/docker` and restore the old tag.
