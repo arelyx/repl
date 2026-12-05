@@ -79,6 +79,15 @@ MAX_RUNNING_PER_USER=2
 PREVIEW_CERTS_PER_WEEK=30  # Let's Encrypt: 50 new certs/week for all of arelyx.xyz
 ```
 
+`REPLS_HOST_DIR` must be traversable by the repl uid (1000): forks copy as
+that uid. If the host user is not uid 1000 and the directory is `0700`,
+every fork fails with `cp: cannot stat ...: Permission denied`. Give it
+execute-only for others, which still hides the list of repl ids:
+
+```sh
+mkdir -p "$REPLS_HOST_DIR" && chmod 711 "$REPLS_HOST_DIR"
+```
+
 ## 4. Caddy
 
 Add the blocks from `deploy/Caddyfile.example` to `/etc/caddy/Caddyfile`

@@ -10,7 +10,7 @@ update-versions:   ## Bump runner/Dockerfile pins to the latest stable releases
 	python3 runner/update-versions.py
 
 up: runner         ## Build and start the stack on http://localhost:8380
-	mkdir -p $$(grep ^REPLS_HOST_DIR .env | cut -d= -f2)
+	d=$$(grep ^REPLS_HOST_DIR .env | cut -d= -f2); mkdir -p "$$d" && chmod 711 "$$d"
 	docker compose up -d --build
 
 down:              ## Stop the stack and all repl containers
