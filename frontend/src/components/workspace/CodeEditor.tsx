@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
 import { MonacoBinding } from "y-monaco";
@@ -11,8 +11,11 @@ import { pathToUri, useLspStore } from "@/lib/lsp";
 import { CODE_FONT, defineMonacoTheme, MONACO_THEME } from "@/lib/monacoTheme";
 import { replsApi } from "@/lib/repls";
 import { useAuthStore } from "@/stores/auth";
-import { useEditorPrefs } from "@/stores/editorPrefs";
+import { cn } from "@/lib/utils";
+import { isMarkdown, useEditorPrefs } from "@/stores/editorPrefs";
 import { useEditorStatus, type EditorPhase as Phase, type SaveState } from "@/stores/editorStatus";
+
+const MarkdownPreview = lazy(() => import("@/components/workspace/MarkdownPreview"));
 
 const COLLAB_TIMEOUT_MS = 3000;
 const SAVE_DEBOUNCE_MS = 800;
@@ -36,6 +39,8 @@ export function CodeEditor({ replId, path, readOnly }: { replId: string; path: s
   const minimap = useEditorPrefs((s) => s.minimap);
   const tabSize = useEditorPrefs((s) => s.tabSize);
   const renderWhitespace = useEditorPrefs((s) => s.renderWhitespace);
+  const preview = useEditorPrefs((s) => s.mdPreview) && isMarkdown(path);
+  const [mdText, setMdText] = useState("");
 
   // Report to the status bar (phase, save state, peers, cursor) while this file is active.
   useEffect(() => {
@@ -225,6 +230,22 @@ export function CodeEditor({ replId, path, readOnly }: { replId: string; path: s
     model.detectIndentation(true, tabSize);
   }, [mounted, phase, tabSize]);
 
+  // Markdown preview: follow the model's text (collab or REST), lightly debounced.
+  useEffect(() => {
+    const ed = editorRef.current;
+    if (!preview || !mounted || !ed) return;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    setMdText(ed.getValue());
+    const sub = ed.onDidChangeModelContent(() => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setMdText(ed.getValue()), 150);
+    });
+    return () => {
+      if (t) clearTimeout(t);
+      sub.dispose();
+    };
+  }, [preview, mounted, phase]);
+
   // Language server: register the document once the model holds the real text
   // (after the Yjs binding or the REST load). Viewers never connect.
   useEffect(() => {
@@ -278,37 +299,52 @@ export function CodeEditor({ replId, path, readOnly }: { replId: string; path: s
   }
 
   return (
-    <div className="relative flex h-full flex-col">
-      <Editor
-        height="100%"
-        theme={MONACO_THEME}
-        beforeMount={beforeMount}
-        language={languageForPath(path)}
-        path={pathToUri(path)}
-        defaultValue=""
-        onMount={onMount}
-        onChange={onChange}
-        options={{
-          readOnly: readOnly || phase === "connecting",
-          fontSize,
-          lineHeight: Math.round(fontSize * 1.54),
-          fontFamily: CODE_FONT,
-          fontLigatures: false,
-          renderLineHighlight: "all",
-          lineNumbersMinChars: 3,
-          stickyScroll: { enabled: true },
-          minimap: { enabled: minimap },
-          wordWrap: wordWrap ? "on" : "off",
-          automaticLayout: true,
-          scrollBeyondLastLine: false,
-          tabSize,
-          renderWhitespace,
-          padding: { top: 8 },
-          formatOnType: true,
-          fixedOverflowWidgets: true,
-          suggest: { showStatusBar: true, preview: true },
-        }}
-      />
+    <div className="flex h-full">
+      <div className={cn("relative flex h-full min-w-0 flex-1 flex-col", preview && "max-md:hidden")}>
+        <Editor
+          height="100%"
+          theme={MONACO_THEME}
+          beforeMount={beforeMount}
+          language={languageForPath(path)}
+          path={pathToUri(path)}
+          defaultValue=""
+          onMount={onMount}
+          onChange={onChange}
+          options={{
+            readOnly: readOnly || phase === "connecting",
+            fontSize,
+            lineHeight: Math.round(fontSize * 1.54),
+            fontFamily: CODE_FONT,
+            fontLigatures: false,
+            renderLineHighlight: "all",
+            lineNumbersMinChars: 3,
+            stickyScroll: { enabled: true },
+            minimap: { enabled: minimap },
+            wordWrap: wordWrap ? "on" : "off",
+            automaticLayout: true,
+            scrollBeyondLastLine: false,
+            tabSize,
+            renderWhitespace,
+            padding: { top: 8 },
+            formatOnType: true,
+            fixedOverflowWidgets: true,
+            suggest: { showStatusBar: true, preview: true },
+          }}
+        />
+      </div>
+      {preview && (
+        <div className="h-full min-w-0 flex-1 border-l">
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Rendering…
+              </div>
+            }
+          >
+            <MarkdownPreview text={mdText} path={path} />
+          </Suspense>
+        </div>
+      )}
     </div>
   );
 }

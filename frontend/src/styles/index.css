@@ -195,6 +195,63 @@
   box-sizing: content-box;
 }
 
+/* Rendered markdown (MarkdownPreview). Colors come only from theme tokens,
+   so it follows whatever palette :root defines. */
+.md-preview {
+  color: var(--foreground);
+  font-size: var(--text-base);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  contain: paint;
+}
+.md-preview > :first-child { margin-top: 0; }
+.md-preview :where(p, ul, ol, blockquote, pre, table, hr, details) { margin: 0 0 0.9em; }
+.md-preview :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-display);
+  font-weight: 650;
+  line-height: 1.25;
+  margin: 1.4em 0 0.6em;
+}
+.md-preview h1 { font-size: 1.75em; padding-bottom: 0.25em; border-bottom: 1px solid var(--border); }
+.md-preview h2 { font-size: 1.4em; padding-bottom: 0.2em; border-bottom: 1px solid var(--border); }
+.md-preview h3 { font-size: 1.15em; }
+.md-preview :where(h4, h5, h6) { font-size: 1em; }
+.md-preview h6 { color: var(--muted-foreground); }
+.md-preview a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.md-preview :where(ul, ol) { padding-left: 1.6em; }
+.md-preview ul { list-style: disc; }
+.md-preview ol { list-style: decimal; }
+.md-preview li + li { margin-top: 0.25em; }
+.md-preview li > :where(ul, ol) { margin: 0.25em 0 0; }
+.md-preview li:has(> input[type="checkbox"]) { list-style: none; }
+.md-preview li > input[type="checkbox"] { margin: 0 0.4em 0 -1.3em; vertical-align: -1px; accent-color: var(--primary); }
+.md-preview blockquote {
+  padding: 0.1em 1em;
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground);
+}
+.md-preview :where(code, kbd, samp) { font-family: var(--font-mono); font-size: 0.875em; }
+.md-preview :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+.md-preview pre {
+  padding: 0.75em 1em;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  line-height: 1.5;
+}
+.md-preview pre code { overflow-wrap: normal; white-space: pre; }
+.md-preview hr { border: 0; border-top: 1px solid var(--border); }
+.md-preview img { max-width: 100%; height: auto; }
+.md-preview table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.md-preview :where(th, td) { padding: 0.35em 0.75em; border: 1px solid var(--border); }
+.md-preview th { background: var(--card); font-weight: 600; }
+.md-preview tr:nth-child(2n) td { background: color-mix(in oklab, var(--card) 50%, transparent); }
+
 html, body, #root { height: 100%; }
 
 .xterm { padding: 6px 8px; height: 100%; }

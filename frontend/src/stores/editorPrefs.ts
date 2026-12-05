@@ -14,6 +14,8 @@ export const FONT_SIZE_MIN = 10;
 export const FONT_SIZE_MAX = 24;
 export const TAB_SIZES = [2, 4, 8] as const;
 
+export const isMarkdown = (path: string | null | undefined) => !!path && /\.(md|markdown)$/i.test(path);
+
 export const DEFAULT_PREFS: EditorPrefs = {
   fontSize: 13,
   wordWrap: false,
@@ -57,6 +59,9 @@ interface EditorPrefsState extends EditorPrefs {
   /** Whether the settings popover is open (not persisted). */
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
+  /** Markdown files show a rendered preview beside (or, on phones, instead of) the editor. Not persisted. */
+  mdPreview: boolean;
+  toggleMdPreview: () => void;
   update: (patch: Partial<EditorPrefs>) => void;
   bumpFontSize: (delta: number) => void;
   reset: () => void;
@@ -75,6 +80,8 @@ export const useEditorPrefs = create<EditorPrefsState>((set, get) => ({
   ...load(),
   settingsOpen: false,
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  mdPreview: false,
+  toggleMdPreview: () => set((s) => ({ mdPreview: !s.mdPreview })),
   update: (patch) => {
     const next = { ...pick(get()), ...patch };
     next.fontSize = clampFont(next.fontSize);

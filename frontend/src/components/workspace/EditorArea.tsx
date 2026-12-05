@@ -1,12 +1,14 @@
 import { Fragment, useEffect } from "react";
-import { AArrowDown, AArrowUp, ChevronRight, Settings2, WrapText, X } from "lucide-react";
+import { AArrowDown, AArrowUp, BookOpen, ChevronRight, Settings2, WrapText, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/Kbd";
 import { CodeEditor } from "@/components/workspace/CodeEditor";
 import { EditorSettingsButton } from "@/components/workspace/EditorSettings";
 import { LspManager, setActiveManager, useLspStore } from "@/lib/lsp";
 import { cn } from "@/lib/utils";
-import { useEditorPrefs } from "@/stores/editorPrefs";
+import { isMarkdown, useEditorPrefs } from "@/stores/editorPrefs";
 import { useCommands, usePalette } from "@/stores/palette";
 import { canEdit, useWorkspace } from "@/stores/workspace";
 
@@ -41,6 +43,8 @@ export function EditorArea() {
   }, [manager, openTabs]);
 
   const wordWrap = useEditorPrefs((s) => s.wordWrap);
+  const mdPreview = useEditorPrefs((s) => s.mdPreview);
+  const markdown = isMarkdown(activePath);
   useCommands(
     "editor",
     () => {
@@ -50,9 +54,12 @@ export function EditorArea() {
         { id: "editor:wrap", title: wordWrap ? "Turn off word wrap" : "Turn on word wrap", group: "Editor", icon: WrapText, keywords: ["toggle word wrap", "line wrap"], run: () => prefs().update({ wordWrap: !prefs().wordWrap }) },
         { id: "editor:font-up", title: "Increase font size", group: "Editor", icon: AArrowUp, keywords: ["zoom in", "bigger"], run: () => prefs().bumpFontSize(1) },
         { id: "editor:font-down", title: "Decrease font size", group: "Editor", icon: AArrowDown, keywords: ["zoom out", "smaller"], run: () => prefs().bumpFontSize(-1) },
+        ...(markdown
+          ? [{ id: "editor:md-preview", title: mdPreview ? "Hide markdown preview" : "Show markdown preview", group: "Editor", icon: BookOpen, keywords: ["toggle markdown preview", "render", "readme"], run: () => prefs().toggleMdPreview() }]
+          : []),
       ];
     },
-    [wordWrap],
+    [wordWrap, markdown, mdPreview],
   );
 
   const crumbs = activePath ? activePath.split("/") : [];
@@ -102,6 +109,23 @@ export function EditorArea() {
           <ScrollBar orientation="horizontal" />
         </ScrollArea>
         <div className="flex shrink-0 items-center gap-0.5 px-1">
+          {markdown && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Markdown preview"
+                  aria-pressed={mdPreview}
+                  onClick={() => useEditorPrefs.getState().toggleMdPreview()}
+                  className={mdPreview ? "bg-accent text-foreground" : "text-muted-foreground"}
+                >
+                  <BookOpen />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{mdPreview ? "Hide preview" : "Show preview"}</TooltipContent>
+            </Tooltip>
+          )}
           <EditorSettingsButton />
         </div>
       </div>
