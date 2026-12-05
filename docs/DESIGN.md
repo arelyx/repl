@@ -708,4 +708,7 @@ small fixes.
 
 ### Known gaps
 
-- No resource quotas per user, and no gVisor yet (§9).
+- gVisor (`runsc`) is the default runtime and production refuses to start
+  without it (§9). Per-user limits are a running-repl cap
+  (`MAX_RUNNING_PER_USER`) and a per-repl disk quota; there is no
+  per-user CPU or storage budget across all of a user's repls.

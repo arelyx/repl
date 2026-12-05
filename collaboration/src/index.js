@@ -44,22 +44,22 @@ const discarded = new Set();
 const lastSynced = new Map();
 const POLL_MS = parseInt(process.env.DISK_POLL_MS || "2000", 10);
 
-const server = Server.configure({
+const server = new Server({
   port: PORT,
   timeout: 30_000,
   debounce: 1000,
   maxDebounce: 5000,
   quiet: true,
 
-  async onAuthenticate({ documentName, requestHeaders, connection }) {
+  async onAuthenticate({ documentName, requestHeaders, connectionConfig }) {
     const { replId, path } = parseName(documentName);
     const qs = new URLSearchParams({ repl_id: replId, path });
     const res = await fetch(`${BACKEND}/api/v1/internal/collab-auth?${qs}`, {
-      headers: { cookie: requestHeaders.cookie || "" },
+      headers: { cookie: requestHeaders.get("cookie") || "" },
     });
     if (!res.ok) throw new Error(`unauthorized (${res.status})`);
     const user = await res.json();
-    if (user.read_only) connection.readOnly = true;
+    if (user.read_only) connectionConfig.readOnly = true;
     return { user };
   },
 
@@ -125,12 +125,12 @@ function replaceText(name, document, content) {
 // connected editors update live; rooms whose file is gone are closed.
 async function reloadRepl(replId) {
   const prefix = `${replId}::`;
-  for (const [name, document] of server.documents) {
+  for (const [name, document] of server.hocuspocus.documents) {
     if (!name.startsWith(prefix)) continue;
     const disk = await readDisk(name);
     if (disk.missing) {
       discarded.add(name);
-      server.closeConnections(name);
+      server.hocuspocus.closeConnections(name);
     } else if (typeof disk.content === "string") {
       replaceText(name, document, disk.content);
     }
@@ -145,7 +145,7 @@ setInterval(async () => {
   if (polling) return;
   polling = true;
   try {
-    for (const [name, document] of server.documents) {
+    for (const [name, document] of server.hocuspocus.documents) {
       const last = lastSynced.get(name);
       if (last === undefined || discarded.has(name)) continue;
       const disk = await readDisk(name).catch(() => ({ error: true }));
