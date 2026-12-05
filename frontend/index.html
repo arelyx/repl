@@ -5,8 +5,28 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#222731" />
+    <!--
+      Title and link-preview tags. nginx (SSI) replaces the block below with
+      the backend's /internal/og answer: absolute URLs, and a public repl's
+      own name, description and owner on /repl/<id>. The block itself is the
+      fallback when the backend can't answer (and what `vite dev` serves).
+    -->
+    <!--# block name="og" -->
     <title>Repl</title>
     <meta name="description" content="Repl: code, run, and collaborate in the browser in dozens of languages." />
+    <meta property="og:site_name" content="Repl" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Repl" />
+    <meta property="og:description" content="Repl: code, run, and collaborate in the browser in dozens of languages." />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Repl: code, run, and collaborate in the browser" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Repl" />
+    <meta name="twitter:description" content="Repl: code, run, and collaborate in the browser in dozens of languages." />
+    <meta name="twitter:image" content="/og-image.png" />
+    <!--# endblock --><!--# include virtual="/_og" stub="og" -->
   </head>
   <body>
     <div id="root"></div>

@@ -42,6 +42,7 @@ runtime. Versioning is plain git, with each repl being a git repository.
                     ┌──────────────────────── host :8380 ───────────────────────┐
 Browser ──HTTP/WS──▶│ nginx                                                     │
                     │  /                → SPA (built React app)                  │
+                    │                     + <head> tags (SSI ← /internal/og)     │
                     │  /api/*           → backend:8000 (FastAPI)                 │
                     │  /collab          → collaboration:1234 (Hocuspocus WS)     │
                     │  /ws/repls/{id}/* → auth_request → repl-{id}:8008 / :6080   │
@@ -55,7 +56,7 @@ collaboration ──▶ backend /api/v1/internal/*  (auth, load/store file conte
 
 | Service | Tech | Role |
 |---|---|---|
-| `nginx` | nginx 1.28 | Single entrypoint. Serves SPA, proxies API/WS, gates container WS with `auth_request`, routes preview subdomains to containers by Docker DNS. |
+| `nginx` | nginx 1.28 | Single entrypoint. Serves SPA (splicing link-preview tags into `index.html` with SSI), proxies API/WS, gates container WS with `auth_request`, routes preview subdomains to containers by Docker DNS. |
 | `backend` | FastAPI, SQLAlchemy async, docker SDK, git CLI | Auth, repl CRUD, file API, git API, container lifecycle, sharing, nginx auth hook, idle reaper. |
 | `collaboration` | Hocuspocus (Node) | Yjs rooms per open file (`{replId}::{path}`); loads from and stores to the file on disk via the backend. |
 | `postgres` | Postgres 18 | Users, repls, collaborators. |
@@ -458,6 +459,10 @@ authored as `<username>@users.noreply.repl`.
 - `GET /internal/collab-auth?repl_id=&path=` + the user's cookie → `{user_id, username, read_only}` | 401/403
 - `GET /internal/files/content?repl_id=&path=` (header `X-Internal-Secret`) → `{content}`
 - `PUT /internal/files/content {repl_id, path, content}` (header `X-Internal-Secret`)
+- `GET /internal/og?repl=` → `text/html` fragment: `<title>` and Open Graph / Twitter card tags for the
+  SPA's `<head>`, with absolute URLs on `PUBLIC_SCHEME://PUBLIC_HOST`. Only nginx calls it (an SSI
+  subrequest, `/_og`, see §8 Link previews). A public repl gets its name, description and owner; any
+  other value (empty, malformed, private, missing) gets the site-wide tags, byte for byte the same.
 
 ## 7. Real-time collaboration
 
@@ -519,6 +524,29 @@ Workspace layout (resizable panels):
 ```
 Run auto-focuses the Console. When a new port starts listening, the Webview
 tab opens. For `gui = true` templates, Run focuses Display.
+
+### Link previews
+
+Crawlers (Slack, Discord, X, iMessage...) don't run JavaScript, so the tags
+have to be in the HTML nginx serves. `frontend/index.html` holds the title and
+the Open Graph / Twitter card tags inside an SSI block, followed by
+`<!--# include virtual="/_og" stub="og" -->`. nginx has `ssi on` for the SPA
+locations; `/_og` is an internal location that proxies to the backend's
+`/internal/og?repl=<id>`, where the id comes from a `map` on the original
+`$request_uri` (`/repl/<id>`, else empty). The subrequest carries no cookies.
+
+- A **public** repl gets `"<name> by @<owner> - Repl"`, its description (or "A
+  <language> repl by @<owner>") and `og:url` `/repl/<id>`. Text is collapsed to
+  one line, truncated, and HTML-escaped (`html.escape(quote=True)`).
+- **Private or missing** repls, and every other page, get the site-wide tags.
+  The answer is identical, so a preview can't be used to probe for private repls.
+- **Backend down or slow** (2 s connect, 3 s read): `/_og` answers an empty 204
+  and SSI prints the stub, i.e. the static tags in `index.html`, whose image URL
+  is relative. The SPA still loads.
+- The card image is `frontend/public/og-image.png` (1200x630), rendered by
+  `scripts/make_og_image.py` from the logo and theme tokens.
+- `/repl/` page loads are rate limited like the API (`zone=api`), since each one
+  costs a database lookup.
 
 ### Intellisense (language servers)
 
@@ -665,6 +693,7 @@ frontend/       React SPA
 nginx/          nginx.conf, Dockerfile (multi-stage: builds the SPA)
 runner/         polyglot image + in-container agent
 docs/           this document
+scripts/        smoke tests, og-image generator
 docker-compose.yml
 ```
 

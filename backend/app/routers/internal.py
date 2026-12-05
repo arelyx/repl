@@ -1,4 +1,5 @@
 import hmac
+import re
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
@@ -12,7 +13,7 @@ from app.database import get_db
 from app.models import PreviewCert, Repl, User
 from app.schemas import InternalFileWrite
 from app.security import get_optional_user
-from app.services import fsops, runtime
+from app.services import fsops, og, runtime
 from app.services.repls import ROLE_RANK, get_role
 
 router = APIRouter(prefix="/internal", tags=["internal"])
@@ -145,3 +146,30 @@ async def tls_ask(domain: str = Query(""), db: AsyncSession = Depends(get_db)):
     except IntegrityError:  # a concurrent ask for the same hostname won
         await db.rollback()
     return Response(status_code=200)
+
+
+_OG_REPL_ID = re.compile(r"[a-z0-9]{1,12}")
+
+
+@router.get("/og")
+async def og_meta(repl: str = Query(""), db: AsyncSession = Depends(get_db)):
+    """Link-preview tags that nginx splices into index.html (SSI, `/_og`).
+
+    A public repl gets its own name, description and owner. Everything else
+    (no id, a private or missing repl) gets the site-wide tags, identical
+    either way, so the answer never reveals that a private repl exists.
+    Cookies are ignored: crawlers have none, and a preview must not depend on
+    who asked.
+    """
+    preview = None
+    if _OG_REPL_ID.fullmatch(repl):
+        row = await db.get(Repl, repl)
+        if row is not None and row.is_public:
+            preview = og.ReplPreview(
+                id=row.id, name=row.name, description=row.description or "",
+                owner=row.owner.username, language=row.language or row.template)
+    return Response(
+        content=og.render_meta(settings.public_base_url, preview),
+        media_type="text/html",
+        headers={"Cache-Control": "no-store"},
+    )
