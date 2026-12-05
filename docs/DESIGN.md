@@ -532,6 +532,21 @@ Workspace layout (resizable panels):
 Run auto-focuses the Console. When a new port starts listening, the Webview
 tab opens. For `gui = true` templates, Run focuses Display.
 
+Editor extras:
+- **Preferences** (font size, word wrap, minimap, tab size, whitespace) live
+  in `localStorage` per browser (`stores/editorPrefs.ts`) and apply live to
+  every editor. The gear in the editor tab bar and the palette's Editor group
+  change them. Each file's own indentation is still detected; the tab size is
+  the fallback and the width of tab characters.
+- **Markdown preview**: `.md` files get a preview toggle that renders with
+  `marked` and sanitizes with DOMPurify (no scripts, handlers, inline styles
+  or forms), since public repls can be edited by other people.
+- **Run command**: the chevron beside Run (editors) and "Configure run
+  command…" show and set `run` in `.replit`. Only the `run` entry is rewritten
+  (`lib/replitConfig.ts`), so other keys and comments survive. With no `run`,
+  the popover shows the agent's fallback (the first of `main.py`, `index.js`,
+  … that exists; the list mirrors `FALLBACKS` in `runner/agent/agent.py`).
+
 ### Link previews
 
 Crawlers (Slack, Discord, X, iMessage...) don't run JavaScript, so the tags

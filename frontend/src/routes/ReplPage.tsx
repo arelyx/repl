@@ -17,6 +17,7 @@ import {
   Pencil,
   Play,
   Power,
+  Settings2,
   Share2,
   Square,
   SquareTerminal,
@@ -142,6 +143,7 @@ function Workspace() {
   const [mobileView, setMobileView] = useState<MobileView>("code");
   const [shareOpen, setShareOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [runConfigOpen, setRunConfigOpen] = useState(false);
   const [displayVisited, setDisplayVisited] = useState(toolTab === "display");
   const sideRef = usePanelRef();
   const toolsRef = usePanelRef();
@@ -335,6 +337,9 @@ function Workspace() {
       ...(editable && container !== "running" && container !== "starting"
         ? [{ id: "run:start", title: "Start container", group: "Run", icon: Power, run: () => void startContainer() }]
         : []),
+      ...(editable
+        ? [{ id: "run:configure", title: "Configure run command…", group: "Run", icon: Settings2, keywords: [".replit", "run command", "entrypoint"], run: () => setRunConfigOpen(true) }]
+        : []),
       { id: "view:files", title: "Show files", group: "View", icon: Files, shortcut: ["mod", "shift", "E"], run: () => showSide("files") },
       { id: "view:git", title: "Show version control", group: "View", icon: GitBranch, shortcut: ["mod", "shift", "G"], keywords: ["commit", "history", "diff"], run: () => showSide("git") },
       { id: "view:packages", title: "Show packages", group: "View", icon: Package, keywords: ["install", "dependencies", "pip", "npm", "library", "packager"], run: () => showSide("packages") },
@@ -429,7 +434,15 @@ function Workspace() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">
-      <TopBar ctl={ctl} shareOpen={shareOpen} setShareOpen={setShareOpen} renaming={renaming} setRenaming={setRenaming} />
+      <TopBar
+        ctl={ctl}
+        shareOpen={shareOpen}
+        setShareOpen={setShareOpen}
+        renaming={renaming}
+        setRenaming={setRenaming}
+        runConfigOpen={runConfigOpen}
+        setRunConfigOpen={setRunConfigOpen}
+      />
 
       {container === "error" && (
         <div role="alert" className="flex min-h-7 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-fault/15 px-3 py-1 text-xs text-foreground">
