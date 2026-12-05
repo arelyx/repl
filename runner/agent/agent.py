@@ -46,6 +46,7 @@ DIM = "\x1b[2m"
 RESET = "\x1b[0m"
 
 # Fallback run commands when .replit has no `run`, checked in order.
+# frontend/src/lib/replitConfig.ts mirrors this list to show the default in the UI.
 FALLBACKS = [
     ("main.py", "python3 main.py"),
     ("index.js", "node index.js"),

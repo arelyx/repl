@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.schemas import CommitIn, FileCreate, FileRename, FileWrite, RestoreIn
-from app.services import collab, fsops, gitops
+from app.services import collab, fsops, gitops, search as searchsvc
 from app.services.repls import author_of, require_role
 
 router = APIRouter(prefix="/repls/{repl_id}", tags=["files"])
@@ -15,6 +15,8 @@ router = APIRouter(prefix="/repls/{repl_id}", tags=["files"])
 # Zipping is CPU and disk heavy and open to anonymous viewers of public
 # repls: only a couple at a time per backend process.
 _zip_slots = asyncio.Semaphore(2)
+# Search reads up to a few seconds of files and is open to the same viewers.
+_search_slots = asyncio.Semaphore(4)
 
 
 def _truncate(text: str) -> str:
@@ -89,6 +91,28 @@ async def upload_file(
     size = await run_in_threadpool(fsops.write_file, repl.id, rel, data)
     await collab.reload_repl(repl.id)
     return {"path": rel, "size": size}
+
+
+@router.get("/search")
+async def search_files(
+    response: Response,
+    q: str = Query(..., min_length=1, max_length=searchsvc.MAX_QUERY_CHARS),
+    regex: bool = Query(False),
+    case: bool = Query(False),
+    ctx=Depends(require_role("viewer")),
+):
+    repl, _, _ = ctx
+    try:
+        searchsvc.compile_query(q, regex, case)  # 400 before queueing for a slot
+        async with _search_slots:
+            matches, truncated = await run_in_threadpool(
+                searchsvc.search_dir, str(fsops.repl_root(repl.id)), q, regex, case
+            )
+    except searchsvc.SearchError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if truncated:
+        response.headers["X-Search-Truncated"] = truncated
+    return matches
 
 
 @router.get("/download")

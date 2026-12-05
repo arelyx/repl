@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { api, requestWithHeaders } from "@/lib/api";
 import type {
   Collaborator,
   ContainerStatus,
@@ -8,6 +8,8 @@ import type {
   GitStatus,
   PortsResponse,
   Repl,
+  SearchMatch,
+  SearchResult,
   Secret,
   Template,
   User,
@@ -61,6 +63,12 @@ export const replsApi = {
     return api.post<unknown>(`${r(id)}/files/upload`, fd);
   },
   downloadUrl: (id: string) => `/api/v1${r(id)}/download`,
+  search: async (id: string, query: string, opts: { regex: boolean; caseSensitive: boolean }, signal?: AbortSignal): Promise<SearchResult> => {
+    const params = new URLSearchParams({ q: query, regex: opts.regex ? "1" : "0", case: opts.caseSensitive ? "1" : "0" });
+    const { data, headers } = await requestWithHeaders<SearchMatch[]>(`${r(id)}/search?${params}`, { signal });
+    const t = headers.get("X-Search-Truncated");
+    return { matches: data, truncated: t === "limit" || t === "time" ? t : null };
+  },
 
   gitStatus: (id: string) => api.get<GitStatus>(`${r(id)}/git/status`),
   gitLog: (id: string, limit = 50) => api.get<GitCommit[]>(`${r(id)}/git/log?limit=${limit}`),

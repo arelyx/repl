@@ -9,6 +9,7 @@ import { Kbd } from "@/components/Kbd";
 import { LogoMark } from "@/components/Logo";
 import { PaletteTrigger } from "@/components/PaletteTrigger";
 import { UserMenu } from "@/components/UserMenu";
+import { RunConfigButton } from "@/components/workspace/RunConfig";
 import { ShareDialog } from "@/components/workspace/ShareDialog";
 import type { RunControl } from "@/hooks/useRunControl";
 import { errorMessage } from "@/lib/api";
@@ -23,12 +24,16 @@ export function TopBar({
   setShareOpen,
   renaming,
   setRenaming,
+  runConfigOpen,
+  setRunConfigOpen,
 }: {
   ctl: RunControl;
   shareOpen: boolean;
   setShareOpen: (o: boolean) => void;
   renaming: boolean;
   setRenaming: (r: boolean) => void;
+  runConfigOpen: boolean;
+  setRunConfigOpen: (o: boolean) => void;
 }) {
   const repl = useWorkspace((s) => s.repl)!;
   const container = useWorkspace((s) => s.container);
@@ -135,6 +140,7 @@ export function TopBar({
             {editable ? (running ? "Stop" : "Run") : "Fork this repl to run it"} {editable && <Kbd keys={["mod", "enter"]} />}
           </TooltipContent>
         </Tooltip>
+        {editable && <RunConfigButton open={runConfigOpen} onOpenChange={setRunConfigOpen} />}
         <Button variant="ghost" size="sm" onClick={() => void fork()} disabled={forking} className="max-sm:px-1.5" aria-label="Fork">
           {forking ? <Loader2 className="animate-spin" /> : <GitFork />}
           <span className="hidden md:inline">Fork</span>
