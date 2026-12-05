@@ -108,3 +108,7 @@ class InternalFileWrite(BaseModel):
     repl_id: str
     path: str
     content: str
+
+
+class SecretIn(BaseModel):
+    value: str

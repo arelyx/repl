@@ -8,6 +8,7 @@ import type {
   GitStatus,
   PortsResponse,
   Repl,
+  Secret,
   Template,
   User,
 } from "@/lib/types";
@@ -68,6 +69,11 @@ export const replsApi = {
     api.get<{ diff: string }>(`${r(id)}/git/diff${sha ? `?sha=${q(sha)}` : ""}`),
   gitRestore: (id: string, sha: string, path?: string) =>
     api.post<unknown>(`${r(id)}/git/restore`, path ? { sha, path } : { sha }),
+
+  secrets: (id: string) => api.get<Secret[]>(`${r(id)}/secrets`),
+  putSecret: (id: string, key: string, value: string) =>
+    api.put<Secret & { live: boolean }>(`${r(id)}/secrets/${q(key)}`, { value }),
+  deleteSecret: (id: string, key: string) => api.del<void>(`${r(id)}/secrets/${q(key)}`),
 
   collaborators: (id: string) => api.get<Collaborator[]>(`${r(id)}/collaborators`),
   addCollaborator: (id: string, username: string, role: "viewer" | "editor") =>

@@ -100,11 +100,13 @@ repls(id PK varchar(12) [a-z0-9], owner_id FK users, name, description,
       template, language, is_public bool, forked_from varchar NULL,
       created_at, updated_at, last_opened_at)
 repl_collaborators(repl_id FK, user_id FK, role enum('viewer','editor'), created_at, PK(repl_id,user_id))
+repl_secrets(repl_id FK ON DELETE CASCADE, key varchar(128), value text, created_at, updated_at, PK(repl_id,key))
 ```
 
 Permissions: `owner` > `editor` > `viewer`. Public repls grant `viewer` to everyone.
 Viewers can read files, view git history, view the console and the preview, and fork.
-Only `editor`+ may write files, run, use the shell, commit, or open VNC input.
+Only `editor`+ may write files, run, use the shell, commit, open VNC input,
+or see and change secrets.
 
 Repl id: 10 random `[a-z0-9]` characters, safe as a DNS label and container name.
 
@@ -232,6 +234,7 @@ reproducible.
 | `WS /shell` | A fresh `bash -l` PTY per connection. |
 | `WS /lsp/{server}` | A language server (see `lsp_bridge.py`). |
 | `WS /pkg` | The Packages panel (see Package management below). |
+| `PUT /secrets` | `{"env": {KEY: value}}` from the backend: replaces the repl's secrets (see Secrets below). Write-only. |
 | `GET`/`WS /vnc/{path}` | noVNC's files and websockify, proxied to `127.0.0.1:6080`. |
 
 Every request must carry `X-Agent-Token`, or the agent answers 401. The
@@ -248,6 +251,35 @@ WebSocket messages are JSON text frames:
   `/run` only: `{"type":"status","running":true|false,"exitCode":int|null,"command":"..."}`
   (sent on connect and on every change). On connect to `/run` the agent first replays
   up to 256 KB of scrollback.
+
+### Secrets
+
+The Secrets panel stores per-repl environment variables in `repl_secrets`.
+They are delivered by push, not baked into the container:
+
+- After every `POST /repls/{id}/start` (once the agent is healthy, before the
+  response) and after every secret `PUT`/`DELETE` while the container runs,
+  the backend sends the repl's whole set to the agent's `PUT /secrets`, with
+  the agent token like its `/health` calls. Pushes for one repl are
+  serialized, each reading the set fresh, so the last edit wins.
+- The agent keeps the set in memory and adds it to the environment of every
+  process it spawns: Run, each new shell, language servers and the packager.
+  Secrets are applied last, so one named `PORT` overrides the default. An
+  edit applies to the next Run and the next new shell; a shell that is
+  already open keeps its old environment. A container restart loses nothing,
+  since start pushes again.
+- Secrets are never written to the repl's files, its git history, the
+  container's `docker inspect` environment, or the agent's own environment.
+  Forks don't copy them.
+- If no push has reached the agent yet (an old runner image, or a failed
+  push), Run prints a warning line instead of starting silently without them.
+  `PUT /secrets/{key}` returns `live: false` when it could not reach a
+  running container, and the panel says so.
+
+Limits: names match `^[A-Za-z_][A-Za-z0-9_]{0,127}$`, values are at most
+64 KB with no NUL, at most 100 secrets per repl, and 512 KB per repl in
+total, because every spawned process carries them and `execve` fails past
+about 2 MB of arguments plus environment.
 
 ### Package management
 
@@ -408,6 +440,13 @@ authored as `<username>@users.noreply.repl`.
 - `GET /repls/{id}/git/show?sha=&path=` → `{content}` (file at a commit)
 - `POST /repls/{id}/git/restore {sha, path?}` → check out the tree (or one path) from `sha`, then commit "Restore to {short}" (editor+)
 
+**Secrets** (editor+; viewers and public visitors get 403/401, never values)
+- `GET /repls/{id}/secrets` → `[{key, value, updated_at}]`, sorted by key
+- `PUT /repls/{id}/secrets/{key} {value}` → `{key, value, updated_at, live}` (create or replace; `live` is
+  whether a running container received it). 400 for a bad name, NUL in the value, or a 101st secret;
+  413 past 64 KB for one value or 512 KB for the repl.
+- `DELETE /repls/{id}/secrets/{key}` → 204 | 404
+
 **Sharing**
 - `GET /repls/{id}/collaborators` → `[{user: {id, username, display_name}, role}]` (no emails)
 - `POST /repls/{id}/collaborators {username, role}` (owner)
@@ -473,6 +512,9 @@ Workspace layout (resizable panels):
 │ delete/upload)│ remote cursors                  │ Webview (iframe + port picker │
 │ Version       │                                 │   + open in new tab)          │
 │ control (git) │                                 │ Display (noVNC iframe)        │
+│ Packages      │                                 │                               │
+│ Secrets (env, │                                 │                               │
+│ editors only) │                                 │                               │
 └───────────────┴─────────────────────────────────┴───────────────────────────────┘
 ```
 Run auto-focuses the Console. When a new port starts listening, the Webview
@@ -538,6 +580,12 @@ runaway is intermittent and its trigger is unknown. The defenses are layered:
   127.0.0.11 is answered by iptables rules in the container's network
   namespace, and gVisor's own network stack never passes through them, so
   without the mount repls on runsc can't resolve any name.
+- Secrets are editor-only in the API, and the agent's `PUT /secrets` is
+  write-only and refuses any request carrying `X-Repl-Role` (nginx sets it on
+  everything it routes, and routes no path to `/secrets` anyway). Viewers
+  watch the Run console, so a program that prints a secret shows it to them;
+  that is the user's program, as on Replit. Editors can read secrets anyway
+  from the shell, so the editor role is the boundary.
 - Installing a package runs its install scripts, so `/ws/repls/{id}/pkg`
   needs the editor role, like the shell. Packages run inside the repl's
   sandbox like any other code. Installing what the code imports trusts the

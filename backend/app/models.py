@@ -57,3 +57,18 @@ class PreviewCert(Base):
 
     domain: Mapped[str] = mapped_column(String(255), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ReplSecret(Base):
+    """A per-repl environment variable (the Secrets panel). Values reach the
+    repl's agent over the backend -> agent channel (services/secrets.py),
+    never the repl's files, and forks don't copy them."""
+    __tablename__ = "repl_secrets"
+
+    repl_id: Mapped[str] = mapped_column(ForeignKey("repls.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
