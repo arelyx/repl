@@ -1,6 +1,6 @@
 # Repl
 
-**[Try it live at repl.arelyx.xyz →](https://repl.arelyx.xyz)** Make an account
+**[Try it live at repl.arelyx.net →](https://repl.arelyx.net)** Make an account
 and you're writing and running code in a few seconds, with nothing to install.
 
 A self-hosted clone of 2020-era Replit. Pick a language or framework, get a
